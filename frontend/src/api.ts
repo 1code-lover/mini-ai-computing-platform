@@ -22,30 +22,48 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...init?.headers,
-    },
-  });
+  const timeoutController = new AbortController();
+  let timedOut = false;
+  const timer = globalThis.setTimeout(() => {
+    timedOut = true;
+    timeoutController.abort();
+  }, 8000);
 
-  let payload: unknown = null;
   try {
-    payload = await response.json();
-  } catch {
-    // Non-JSON proxy errors are handled below using status text.
-  }
+    const response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: init?.signal ?? timeoutController.signal,
+      headers: {
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...init?.headers,
+      },
+    });
 
-  if (!response.ok) {
-    const structured = payload as { error?: { message?: string; code?: string }; detail?: string } | null;
-    throw new ApiError(
-      structured?.error?.message || structured?.detail || `请求失败（HTTP ${response.status}）`,
-      response.status,
-      structured?.error?.code || "HTTP_ERROR",
-    );
+    let payload: unknown = null;
+    try {
+      payload = await response.json();
+    } catch {
+      // Non-JSON proxy errors are handled below using status text.
+    }
+
+    if (!response.ok) {
+      const structured = payload as { error?: { message?: string; code?: string }; detail?: string } | null;
+      throw new ApiError(
+        structured?.error?.message || structured?.detail || `请求失败（HTTP ${response.status}）`,
+        response.status,
+        structured?.error?.code || "HTTP_ERROR",
+      );
+    }
+    return payload as T;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (timedOut) {
+      throw new ApiError("请求超时（8 秒），请检查后端负载后重试", 0, "REQUEST_TIMEOUT");
+    }
+    throw new ApiError("网络连接失败，请确认后端服务在线", 0, "NETWORK_ERROR");
+  } finally {
+    globalThis.clearTimeout(timer);
   }
-  return payload as T;
 }
 
 export const api = {
@@ -58,7 +76,7 @@ export const api = {
     search.set("offset", String(params.offset ?? 0));
     return request<TaskListResponse>(`/api/v1/tasks?${search.toString()}`);
   },
-  getTask: (id: string) => request<TaskItem>(`/api/v1/tasks/${id}`),
+  getTask: (id: string) => request<TaskItem>(`/api/v1/tasks/${encodeURIComponent(id)}`),
   createTask: (payload: TaskCreatePayload, idempotencyKey: string) =>
     request<TaskItem>("/api/v1/tasks", {
       method: "POST",
@@ -87,7 +105,7 @@ export const api = {
     }),
   events: (limit = 30, taskId?: string) => {
     const search = new URLSearchParams({ limit: String(limit) });
-    if (taskId) return request<{ items: TaskEvent[] }>(`/api/v1/tasks/${taskId}/events?${search}`);
+    if (taskId) return request<{ items: TaskEvent[] }>(`/api/v1/tasks/${encodeURIComponent(taskId)}/events?${search}`);
     return request<{ items: TaskEvent[] }>(`/api/v1/events?${search}`);
   },
 };

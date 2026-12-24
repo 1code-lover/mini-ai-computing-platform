@@ -94,6 +94,22 @@ def list_queued(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM tasks WHERE status = 'QUEUED' ORDER BY seq ASC").fetchall()
 
 
+def queue_positions_for(conn: sqlite3.Connection, task_ids: Iterable[str]) -> dict[str, int]:
+    """Return 1-based queue positions only for requested task IDs (no full queue rows)."""
+
+    ids = list(dict.fromkeys(task_ids))
+    if not ids:
+        return {}
+    placeholders = ",".join("?" for _ in ids)
+    rows = conn.execute(
+        "WITH ranked AS ("
+        "  SELECT id, ROW_NUMBER() OVER (ORDER BY seq ASC) AS pos FROM tasks WHERE status = 'QUEUED'"
+        f") SELECT id, pos FROM ranked WHERE id IN ({placeholders})",
+        ids,
+    ).fetchall()
+    return {row["id"]: int(row["pos"]) for row in rows}
+
+
 def list_running(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM tasks WHERE status = 'RUNNING' ORDER BY seq ASC").fetchall()
 

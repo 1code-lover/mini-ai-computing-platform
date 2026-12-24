@@ -50,6 +50,8 @@ class TaskService:
         self._closed = False
 
     def startup(self) -> None:
+        if self._closed:
+            raise RuntimeError("A closed TaskService cannot be restarted; create a new instance.")
         self.db.initialize()
         with self._lock:
             active_timers: list[tuple[str, float]] = []
@@ -59,7 +61,8 @@ class TaskService:
                 for row in repo.list_running(conn):
                     started_at = parse_iso(row["started_at"] or row["created_at"])
                     elapsed = (now_dt - started_at).total_seconds()
-                    if row["auto_complete"] and elapsed >= row["duration_seconds"]:
+                    auto_enabled = bool(self.settings.auto_executor and row["auto_complete"])
+                    if auto_enabled and elapsed >= row["duration_seconds"]:
                         self._finish_running(
                             conn,
                             row,
@@ -69,12 +72,13 @@ class TaskService:
                             event_message=f"任务 {row['name']} 在服务恢复时确认完成并释放资源",
                         )
                     else:
-                        remaining = (
-                            max(0.05, row["duration_seconds"] - elapsed) if row["auto_complete"] else 0
+                        if auto_enabled:
+                            active_timers.append((row["id"], max(0.05, row["duration_seconds"] - elapsed)))
+                        recovery_note = (
+                            f"剩余模拟时长 {max(0, round(row['duration_seconds'] - elapsed))}s"
+                            if auto_enabled
+                            else "等待手动完成"
                         )
-                        if row["auto_complete"]:
-                            active_timers.append((row["id"], remaining))
-                        remaining_text = max(0, round(row["duration_seconds"] - elapsed))
                         repo.add_event(
                             conn,
                             task_id=row["id"],
@@ -82,14 +86,13 @@ class TaskService:
                             from_status=TaskStatus.RUNNING.value,
                             to_status=TaskStatus.RUNNING.value,
                             node_name=row["node_name"],
-                            message=f"服务启动恢复运行中任务（剩余模拟时长 {remaining_text}s）",
+                            message=f"服务启动恢复运行中任务（{recovery_note}）",
                             created_at=now,
                         )
                 starts = self._schedule(conn, now)
             for task_id, remaining in active_timers:
                 self.executor.start(task_id, remaining, self._handle_auto_complete)
-            for task_id, duration in starts:
-                self.executor.start(task_id, duration, self._handle_auto_complete)
+            self._start_timers(starts)
 
     def shutdown(self) -> None:
         with self._lock:
@@ -339,6 +342,12 @@ class TaskService:
 
     # --------------------------------------------------------------- internal
     def _handle_auto_complete(self, task_id: str) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._complete_after_timer_callback(task_id)
+
+    def _complete_after_timer_callback(self, task_id: str) -> None:
         try:
             self.complete_task(task_id, source="executor")
         except AppError as exc:
@@ -348,6 +357,8 @@ class TaskService:
             logger.exception("Unexpected error completing simulated task %s", task_id)
 
     def _start_timers(self, starts: list[tuple[str, float]]) -> None:
+        if not self.settings.auto_executor:
+            return
         for task_id, duration in starts:
             self.executor.start(task_id, duration, self._handle_auto_complete)
 
@@ -492,8 +503,8 @@ class TaskService:
 
     def _serialize_many(self, conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
         indices_map = repo.allocation_indices_by_task(conn, [row["id"] for row in rows])
-        queued = repo.list_queued(conn)
-        queue_positions = {row["id"]: index + 1 for index, row in enumerate(queued)}
+        queued_ids = [row["id"] for row in rows if row["status"] == TaskStatus.QUEUED.value]
+        queue_positions = repo.queue_positions_for(conn, queued_ids)
         policy = SchedulePolicy(
             repo.get_setting(conn, "schedule_policy", SchedulePolicy.BEST_FIT_BACKFILL.value)
         )

@@ -17,7 +17,9 @@
 | `tests/test_concurrency.py` | 4 个独立 `TaskService` 实例共享同一 SQLite 文件、16 线程并发提交 40 个 2 卡任务：必须恰好 3 个 `RUNNING`、37 个 `QUEUED`、占用 6 卡；并发 complete/cancel 竞态；真实 1 秒 Timer 到期自动补位 |
 | `tests/test_recovery.py` | 重启恢复：过期 `RUNNING` 标记完成并释放，未到期的恢复约 20s 剩余计时器，队列任务被调度 |
 | `tests/test_api.py` | 422/404/409 错误结构、过滤分页、版本冲突、事件审计、策略和 cordon 接口、静态资源与 SPA 路由回退 |
-| `tests/test_manifests.py` | 解析全部 K8s YAML 和 Compose，断言单副本 `Recreate`、RWO PVC、readiness 路径、非特权配置，平台 Pod 不请求 GPU 而示例 Job 请求整数 GPU |
+| `tests/test_manifests.py` | 解析全部 K8s YAML 和 Compose，断言单副本 `Recreate`、RWO PVC、readiness 路径、非特权与只读根文件系统配置，平台 Pod 不请求 GPU 而示例 Job 请求整数 GPU |
+| `tests/test_audit_regressions.py` | 二次审查回归：`AUTO_EXECUTOR=false` 与关闭后回调边界；5 轮 × 24 线程并发冷启动建库与旧 `schema_meta` 迁移；未知 JSON 字段拒绝；锁错误与内部错误分类、`/api` 根路径、安全响应头；大队列位置查询；800 步固定种子随机不变量压测 |
+| `frontend/src/logic.test.ts`（Vitest） | 分页偏移在总数缩小时收敛到最后非空页；非安全上下文/无 `randomUUID` 时幂等键回退格式与唯一性 |
 
 ## 3. 执行命令与实测结果
 
@@ -37,7 +39,9 @@ make test
 
 - `ruff check backend tests`：通过（0 error）。
 - `ruff format --check backend tests`：通过。
-- `pytest`：20 项测试全部通过；`backend.app` 行覆盖率约 96%（门槛 90%）。
+- `pytest`：**28 项测试全部通过**；`backend.app` 行覆盖率 **96.51%**（门槛 90%）。
+- 并发冷启动专项重复压测：回归用例之外的连续 5 次 pytest 运行（每次 5 轮 × 24 线程）均通过，累计 720 次并发新库初始化无 `database is locked` 逃逸、无重复元数据行。
+- `npm run test`（Vitest）：**6 项前端纯逻辑单测全部通过**。
 - `npm run build`（`tsc --noEmit && vite build`）：通过，生产产物输出到 `frontend/dist/`。
 
 ## 4. 浏览器真实端到端验证
@@ -55,6 +59,8 @@ make test
    - 1 卡任务回填到 `node-b [0]`，集群分配数变为 5/6，可调度空闲 1 卡，验证回填规则。
 4. 在表单输入 `ui-e2e-smoke`、选择 1 卡提交：剩余 `node-b [1]` 被分配，卡位图出现新色块。
 5. 点击已分配 GPU 色块：右侧详情抽屉正确打开，显示当前卡位 `GPU 0、GPU 1、GPU 2、GPU 3`、命令、版本号和 `TASK_SUBMITTED / TASK_SCHEDULED` 审计链。
+
+上述浏览器端到端截图拍摄于初版交付时；二次审查修复主要涉及轮询时序、分页越界回退、非安全上下文幂等键与提示文案，页面布局与交互入口保持一致，最新产物已通过 `tsc`、Vitest 和 Vite 构建。
 
 对应截图保存在：
 

@@ -1,3 +1,6 @@
+BIND_HOST ?= 127.0.0.1
+PORT ?= 8000
+
 .PHONY: install dev test lint build docker-up docker-down k8s-apply
 
 install:
@@ -5,13 +8,14 @@ install:
 	cd frontend && npm ci
 
 dev:
-	uv run uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --workers 1 --reload
+	cd frontend && npm run build
+	uv run uvicorn backend.app.main:app --host $(BIND_HOST) --port $(PORT) --workers 1 --reload
 
 test:
 	uv run ruff check backend tests
 	uv run ruff format --check backend tests
 	uv run pytest --cov=backend.app --cov-report=term-missing --cov-fail-under=90
-	cd frontend && npm run build
+	cd frontend && npm run test && npm run build
 
 lint:
 	uv run ruff check backend tests

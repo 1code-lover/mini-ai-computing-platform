@@ -1,15 +1,11 @@
-CREATE TABLE IF NOT EXISTS schema_meta (
-    version INTEGER NOT NULL
-);
-
-INSERT INTO schema_meta (version)
-SELECT 1
-WHERE NOT EXISTS (SELECT 1 FROM schema_meta);
-
 CREATE TABLE IF NOT EXISTS nodes (
     name TEXT PRIMARY KEY,
     total_gpus INTEGER NOT NULL CHECK (total_gpus > 0),
     cordoned INTEGER NOT NULL DEFAULT 0 CHECK (cordoned IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS schema_meta (
+    version INTEGER PRIMARY KEY CHECK (version = 1)
 );
 
 CREATE TABLE IF NOT EXISTS settings (

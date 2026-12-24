@@ -1,9 +1,12 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Cpu, Play, Plus, Terminal } from "lucide-react";
 import type { TaskCreatePayload, TaskItem } from "../types";
+import { makeIdempotencyKey } from "../logic";
 
 interface Props {
   onSubmit: (payload: TaskCreatePayload, idempotencyKey: string) => Promise<TaskItem>;
+  maxNodeGpus: number;
+  maxNodeName: string;
 }
 
 function suggestedName() {
@@ -14,7 +17,7 @@ function suggestedName() {
   return `train-job-${stamp}`;
 }
 
-export function TaskForm({ onSubmit }: Props) {
+export function TaskForm({ onSubmit, maxNodeGpus, maxNodeName }: Props) {
   const [name, setName] = useState(suggestedName);
   const [gpuCount, setGpuCount] = useState(2);
   const [autoComplete, setAutoComplete] = useState(true);
@@ -22,7 +25,11 @@ export function TaskForm({ onSubmit }: Props) {
   const [command, setCommand] = useState("python train.py --epochs 10");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const idempotencyKeyRef = useRef(crypto.randomUUID());
+  const idempotencyKeyRef = useRef(makeIdempotencyKey());
+
+  useEffect(() => {
+    if (gpuCount > maxNodeGpus) setGpuCount(maxNodeGpus);
+  }, [gpuCount, maxNodeGpus]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -44,7 +51,7 @@ export function TaskForm({ onSubmit }: Props) {
         },
         idempotencyKeyRef.current,
       );
-      idempotencyKeyRef.current = crypto.randomUUID();
+      idempotencyKeyRef.current = makeIdempotencyKey();
       setName(suggestedName());
     } catch (err) {
       setError(err instanceof Error ? err.message : "提交失败，请稍后重试");
@@ -54,11 +61,11 @@ export function TaskForm({ onSubmit }: Props) {
   }
 
   const fitHint =
-    gpuCount === 4
-      ? "仅 node-a（4 卡）可容纳该任务；若空闲不足将排队。"
+    gpuCount === maxNodeGpus
+      ? `仅 ${maxNodeName}（${maxNodeGpus} 卡）可容纳该任务；若空闲不足将排队。`
       : gpuCount <= 2
-        ? `需要单节点连续 ${gpuCount} 个逻辑名额（不跨节点）；Best-Fit 会优先紧凑放置。`
-        : "仅 node-a（4 卡）能容纳该任务；空闲不足时进入队列。";
+        ? `需要单节点 ${gpuCount} 个空闲 GPU 名额（不跨节点）；Best-Fit 会优先紧凑放置。`
+        : `仅 ${maxNodeName}（${maxNodeGpus} 卡）能容纳该任务；空闲不足时进入队列。`;
 
   return (
     <form className="card submit-card" onSubmit={handleSubmit}>
@@ -86,7 +93,7 @@ export function TaskForm({ onSubmit }: Props) {
         <span className="muted small mono">gpu_count</span>
       </div>
       <div className="gpu-choice-group">
-        {[1, 2, 3, 4].map((count) => (
+        {Array.from({ length: Math.max(1, maxNodeGpus) }, (_, index) => index + 1).map((count) => (
           <button
             type="button"
             key={count}

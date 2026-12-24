@@ -13,7 +13,8 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
-import { api } from "./api";
+import { ApiError, api } from "./api";
+import { makeIdempotencyKey, validPageOffset } from "./logic";
 import type {
   ClusterResponse,
   SchedulePolicy,
@@ -95,6 +96,11 @@ export default function App() {
         ]);
         if (sequence !== requestSeqRef.current) return;
         setCluster(clusterData);
+        const safeOffset = validPageOffset(offset, taskData.total, PAGE_SIZE);
+        if (safeOffset !== offset) {
+          setOffset(safeOffset);
+          return; // offset change triggers a fresh request for the last non-empty page
+        }
         setTasks(taskData.items);
         setTaskTotal(taskData.total);
         setEvents(eventData.items);
@@ -109,7 +115,8 @@ export default function App() {
         );
       } catch (error) {
         if (sequence !== requestSeqRef.current) return;
-        setOnline(false);
+        // HTTP 4xx/5xx proves the HTTP server responded; only transport/timeout failures mean offline.
+        setOnline(!(error instanceof ApiError) || error.status === 0);
         if (!silent) {
           pushToast("error", error instanceof Error ? error.message : "无法连接后端服务");
         }
@@ -126,10 +133,22 @@ export default function App() {
 
   useEffect(() => {
     if (!autoRefresh) return undefined;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh(true);
-    }, 2000);
-    return () => window.clearInterval(timer);
+    let cancelled = false;
+    let timer: number | undefined;
+    const tick = async () => {
+      // Self-scheduling after completion avoids overlapping polls when responses exceed 2s.
+      if (document.visibilityState === "visible") {
+        await refresh(true);
+      }
+      if (!cancelled) {
+        timer = window.setTimeout(tick, document.visibilityState === "visible" ? 2000 : 5000);
+      }
+    };
+    timer = window.setTimeout(tick, 2000);
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, [autoRefresh, refresh]);
 
   const loadDetail = useCallback(async (taskId: string, initial = false) => {
@@ -267,7 +286,7 @@ export default function App() {
       for (const job of jobs) {
         await api.createTask(
           { ...job, auto_complete: false, duration_seconds: 120 },
-          crypto.randomUUID(),
+          makeIdempotencyKey(),
         );
       }
       pushToast("info", "已顺序提交 4 个手动模式演示任务：可观察落点、排队及完成后的自动补位");
@@ -289,6 +308,8 @@ export default function App() {
     CANCELED: summary?.canceled_tasks ?? 0,
   };
   const utilizationPct = Math.round((summary?.utilization ?? 0) * 100);
+  const maxNodeGpus = cluster?.nodes.reduce((max, node) => Math.max(max, node.total_gpus), 0) || 4;
+  const maxNodeName = cluster?.nodes.find((node) => node.total_gpus === maxNodeGpus)?.name ?? "node-a";
 
   return (
     <div className="app-shell">
@@ -418,7 +439,7 @@ export default function App() {
             onCancel={(task) => void handleCancel(task)}
             onSelect={(task) => openTaskById(task.id, task)}
           />
-          <TaskForm onSubmit={handleCreateTask} />
+          <TaskForm onSubmit={handleCreateTask} maxNodeGpus={maxNodeGpus} maxNodeName={maxNodeName} />
         </div>
 
         <div className="bottom-grid">
@@ -439,7 +460,7 @@ export default function App() {
             >
               <Sparkles size={15} /> {demoBusy ? "正在生成演示任务…" : "生成 4 个演示任务（4/2/3/1 卡）"}
             </button>
-            <p className="demo-tip">前两个任务依次占满 node-a（4 卡）与 node-b（2 卡），后两个任务进入等待队列；随后手动点击任意“完成”或“取消”即可看到自动补位。</p>
+            <p className="demo-tip">在初始空闲集群下，前两个任务依次占满 node-a（4 卡）与 node-b（2 卡），后两个任务进入等待队列；随后手动点击任意“完成”或“取消”即可看到自动补位。已有占用时按实时资源调度。</p>
 
             <div className="state-machine-diagram">
               <div className="sm-row">

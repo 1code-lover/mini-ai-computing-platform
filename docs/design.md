@@ -136,15 +136,17 @@ SQLite 事务可以保证“已提交的数据不丢”，但进程内的 Python
 - 数据库中仍是 `RUNNING`、但真实模拟时长早已结束的任务；
 - 数据库中仍是 `RUNNING`、但只运行了一半的任务。
 
-### `startup()` 恢复逻辑
+### `startup()` 恢复逻辑（默认 `AUTO_EXECUTOR=true`）
 
-1. 初始化表结构、默认节点和默认策略（幂等 `INSERT ... ON CONFLICT DO NOTHING`）。
+1. 初始化阶段使用带 15 秒总预算退避重试的 `Database.initialize()` 处理并发首次切换 WAL 的锁窗口，并在写事务内迁移/种子 `schema_meta`（主键去重）和默认节点；运行期事务采用 SQLite 默认 `synchronous=FULL`。
 2. 开启写事务读取所有 `RUNNING` 行，用 `now - started_at` 计算已运行时间：
    - 自动模式且已运行时长 ≥ `duration_seconds`：直接在同一事务标记 `COMPLETED`、释放卡位并记录恢复事件；
    - 自动模式且未到期：计算剩余秒数，事务提交后重新注册 Timer；
    - 手动模式：无需 Timer，继续保持 `RUNNING` 等待人工操作。
 3. 在同一事务末尾执行一次 `_schedule`：把恢复释放出的容量立即分配给 `QUEUED` 任务。
-4. 最后把新生成的自动任务 Timer 也一并启动。
+4. 提交事务后启动恢复的剩余 Timer 和新调度出的自动任务 Timer。
+
+补充边界：服务关闭时 `_closed` 标记与服务锁互斥，已经进入 Timer 回调但尚未进入服务锁的任务会在看到 `_closed` 后直接返回，不会在关闭后继续写库。**全局 `AUTO_EXECUTOR=false` 模式**下调度账本与队列放置照常工作，但任何路径都不启动模拟完成 Timer，启动恢复也不自动完成超时任务，所有运行中任务统一等待手动 complete 释放资源。
 
 ### 尚未消除的极端窗口
 

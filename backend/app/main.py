@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .api import cluster, system, tasks
 from .config import Settings
+from .db import is_sqlite_lock_error
 from .errors import AppError
 from .executor import TaskExecutor
 from .service import TaskService
@@ -80,12 +81,39 @@ def create_app(settings: Settings | None = None, executor: TaskExecutor | None =
             status_code=exc.status_code, content={"error": {"code": "HTTP_ERROR", "message": message}}
         )
 
+    @app.middleware("http")
+    async def security_headers_middleware(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        return response
+
     @app.exception_handler(sqlite3.OperationalError)
     async def sqlite_error_handler(_: Request, exc: sqlite3.OperationalError) -> JSONResponse:
-        logger.warning("SQLite operational error: %s", exc)
+        if is_sqlite_lock_error(exc):
+            logger.warning("SQLite lock contention: %s", exc)
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "error": {
+                        "code": "DATABASE_BUSY",
+                        "message": "数据库暂时繁忙，请稍后重试。",
+                        "details": None,
+                    }
+                },
+            )
+        logger.exception("Unexpected SQLite operational error", exc_info=exc)
         return JSONResponse(
-            status_code=503,
-            content={"error": {"code": "DATABASE_BUSY", "message": "数据库暂时繁忙或不可用，请稍后重试。"}},
+            status_code=500,
+            content={"error": {"code": "DATABASE_ERROR", "message": "数据库操作失败。", "details": None}},
+        )
+
+    @app.exception_handler(Exception)
+    async def unexpected_error_handler(_: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled application error", exc_info=exc)
+        return JSONResponse(
+            status_code=500,
+            content={"error": {"code": "INTERNAL_ERROR", "message": "服务器内部错误。", "details": None}},
         )
 
     app.include_router(system.router)
@@ -99,7 +127,7 @@ def create_app(settings: Settings | None = None, executor: TaskExecutor | None =
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str):
-        if full_path.startswith("api/"):
+        if full_path == "api" or full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="API endpoint not found")
         if static_dir.is_dir():
             candidate = (static_dir / full_path).resolve()

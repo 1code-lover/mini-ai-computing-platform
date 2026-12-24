@@ -37,7 +37,12 @@ def _clean_text(value: str, field_name: str) -> str:
     return cleaned
 
 
-class TaskCreate(BaseModel):
+class RequestModel(BaseModel):
+    # Reject misspelled fields such as `auto_complate` instead of silently using defaults.
+    model_config = ConfigDict(extra="forbid")
+
+
+class TaskCreate(RequestModel):
     name: str = Field(min_length=1, max_length=80, examples=["llm-sft-exp-01"])
     gpu_count: int = Field(ge=1, le=1024, examples=[2])
     auto_complete: bool = Field(default=True, description="是否按模拟时长自动完成")
@@ -50,11 +55,11 @@ class TaskCreate(BaseModel):
         return _clean_text(value, info.field_name)
 
 
-class TaskActionRequest(BaseModel):
+class TaskActionRequest(RequestModel):
     expected_version: int | None = Field(default=None, ge=1)
 
 
-class CancelRequest(BaseModel):
+class CancelRequest(RequestModel):
     expected_version: int | None = Field(default=None, ge=1)
     reason: str | None = Field(default=None, max_length=200)
 
@@ -66,11 +71,11 @@ class CancelRequest(BaseModel):
         return _clean_text(value, "取消原因")
 
 
-class PolicyUpdate(BaseModel):
+class PolicyUpdate(RequestModel):
     policy: SchedulePolicy
 
 
-class NodeUpdate(BaseModel):
+class NodeUpdate(RequestModel):
     cordoned: bool
 
 

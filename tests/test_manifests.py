@@ -30,6 +30,8 @@ def test_compose_and_dockerfile_are_consistent():
 
     assert service["ports"] == ["8000:8000"]
     assert "platform-data:/data" in service["volumes"]
+    assert service["read_only"] is True
+    assert "no-new-privileges:true" in service["security_opt"]
     assert '"--workers", "1"' in dockerfile
 
 

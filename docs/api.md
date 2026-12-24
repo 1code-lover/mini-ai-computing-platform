@@ -18,11 +18,13 @@
 }
 ```
 
+- 所有写请求体启用 `extra="forbid"`：出现未定义的字段（例如把 `auto_complete` 拼成 `auto_complate`）会返回 `422 VALIDATION_ERROR`，不会静默使用默认值。
 - 常见状态码：
-  - `400/422`：字段格式或业务参数不合法（例如 `gpu_count=5` 超过最大单节点 4 卡）。
-  - `404`：任务或节点不存在。
+  - `400/422`：字段格式、未知字段或业务参数不合法（例如 `gpu_count=5` 超过最大单节点 4 卡）。
+  - `404`：任务或节点不存在，或访问不存在的 `/api...` 路径（`/api` 也不会回退到前端 HTML）。
   - `409`：非法状态转换、乐观锁版本冲突或 Idempotency-Key 参数冲突。
-  - `503`：SQLite 写锁竞争超时或数据库操作异常。
+  - `503`：SQLite 锁/忙（`locked` 或 `busy`）导致写事务超时，错误码 `DATABASE_BUSY`。
+  - `500`：非锁类数据库异常（`DATABASE_ERROR`）或未预期内部异常（`INTERNAL_ERROR`），统一返回 JSON 错误结构且不向客户端泄露内部异常文本。
 
 ## 任务对象字段说明
 
@@ -60,7 +62,7 @@
 }
 ```
 
-- `auto_complete=true` 时，`duration_seconds` 到点自动触发完成；默认 30 秒。
+- `auto_complete=true` 时，在全局 `AUTO_EXECUTOR=true`（默认）下到点自动触发完成；默认时长 30 秒。若服务配置 `AUTO_EXECUTOR=false`，全局关闭模拟 Timer（含重启后超时任务的自动完成），仍需手动调用 complete 释放资源。
 - `auto_complete=false` 时，`duration_seconds` 仅作为元数据，不启动 Timer。
 - `gpu_count > 4` 返回 HTTP 422 `GPU_COUNT_EXCEEDS_NODE_CAPACITY`，因为不支持跨节点拆分，避免任务永久无意义排队。
 

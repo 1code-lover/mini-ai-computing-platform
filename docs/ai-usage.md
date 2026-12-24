@@ -43,10 +43,21 @@
 
 - 处理方式：补充 `src/vite-env.d.ts`，修正 `detailEvents.items` 解包，并显式检查 npm 退出码（避免 PowerShell 原生命令失败后后续脚本误继续），最终 `tsc --noEmit && vite build` 零错误通过。
 
+### 问题 5：二次代码审查暴露初版测试未覆盖的配置与边界缺陷
+
+在完成初版后做专项代码审查时，人工走读和额外复现脚本确认了一批“常规路径测试通过但边界真实存在”的问题：
+
+- `AUTO_EXECUTOR=false` 在配置类中存在、也在 Compose/K8s 声明，但 `TaskService` 没有判断，导致关闭配置后仍启动模拟 Timer；
+- 24 个线程在全新 SQLite 文件上并发执行初始化，在事务外的 `PRAGMA journal_mode=WAL` 阶段真实抛出 `database is locked`（此前并发测试在初始化完成后才开始）；
+- 请求模型默认忽略未知字段，拼错 `auto_complete` 会静默按 `true` 执行；
+- 前端固定 `setInterval` 轮询在响应耗时超过间隔时会重叠并互相丢弃结果；最后一页任务减少后分页偏移可能越界；局域网非安全上下文 `crypto.randomUUID` 不一定可用。
+
+- 处理方式：先为每项写能失败的复现/回归测试再修改实现；共新增 8 个后端回归测试（28 项全过、覆盖率 96.51%）和 6 个 Vitest 前端单测，并做 720 次并发冷启动专项复测。同时把涉及产品范围的 `FAILED` 状态、RBAC、PostgreSQL 多副本、EASY 回填等列入 `docs/code-review.md` 的演进建议，不为炫技擅自改变题目约定。完整审查记录见 [code-review.md](code-review.md)。
+
 ## 3. 验证证据
 
-- 后端自动化：pytest（包含多 Service 实例、多线程并发竞争、真实 Timer、崩溃恢复、API 和 K8s YAML 解析）与覆盖率门槛。
-- 静态检查：Ruff lint、Ruff format check、TypeScript strict 检查与生产构建。
+- 后端自动化：pytest 28 项（包含多 Service 实例、多线程并发竞争、并发冷启动建库、真实 Timer、崩溃恢复、关闭后回调、800 步随机不变量、API 和 K8s/Compose 清单解析），覆盖率 96.51%。
+- 前端自动化与静态检查：Vitest 6 项纯逻辑单测、TypeScript strict 检查与 Vite 生产构建；后端 Ruff lint 与 format check。
 - 浏览器实测：通过浏览器自动化真实点击提交、完成、抽屉查看，并用独立 HTTP 请求核对数据库对应 API 返回，截图落入 `docs/screenshots/`。
 
 ## 4. 交付者仍需负责的判断

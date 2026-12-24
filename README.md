@@ -18,7 +18,7 @@
 | 一卡同一时刻只属于一个任务 | `gpu_allocations` 表 `PRIMARY KEY (node_name, gpu_index)` 数据库硬约束 |
 | 资源充足运行、不足排队 | 提交即触发调度；不满足单节点容量则 `QUEUED` 并展示原因与队列位置 |
 | 完成或取消释放并尝试调度等待任务 | 删除卡位占用、更新状态、插入事件、执行队列调度均在一个事务内完成 |
-| 查询任务状态与 GPU 使用情况 | REST API + 前端每 2 秒可配置自动刷新 |
+| 查询任务状态与 GPU 使用情况 | REST API + 前端可配置自动刷新（上次请求完成后间隔 2 秒，慢响应不重叠） |
 | 状态 `QUEUED / RUNNING / COMPLETED / CANCELED` | 严格状态机；重复完成/取消幂等返回；冲突终态转换返回 409 |
 | 模拟执行或手动完成 | 支持守护线程定时自动完成（可配 10s–5min）和纯手动完成两种模式 |
 | 调度算法及原因说明 | 默认 **Best-Fit 节点放置 + FIFO 队列扫描回填**，可在线切换 **严格 FIFO**；详见 [调度策略文档](docs/scheduling.md) |
@@ -38,7 +38,7 @@
 
 ### 方式 A：Windows 一键启动（推荐本机）
 
-项目已内置 `scripts/dev.ps1`，会自动准备 `.venv`、依赖和前端构建产物（若不存在），随后启动单进程服务：
+项目已内置 `scripts/dev.ps1`，会自动准备 `.venv`、依赖并重新构建前端产物，随后启动单进程服务。由于系统未内置登录认证，本地脚本默认只监听回环地址 `127.0.0.1`：
 
 ```powershell
 cd D:\xiangmu\爱诗科技
@@ -56,6 +56,12 @@ cd D:\xiangmu\爱诗科技
 .\scripts\dev.ps1 -Reload
 ```
 
+如需让同一局域网设备访问演示页面（无认证环境请谨慎开放），显式指定绑定地址：
+
+```powershell
+.\scripts\dev.ps1 -BindHost 0.0.0.0
+```
+
 ### 方式 B：手动命令（Windows / Linux / macOS 通用）
 
 ```bash
@@ -68,11 +74,11 @@ npm ci
 npm run build
 cd ..
 
-# 3. 启动单 worker 服务（模拟计时器模式刻意保持单活动实例）
+# 3. 启动单 worker 服务（模拟计时器模式刻意保持单活动实例；本机纯自用可将 0.0.0.0 改为 127.0.0.1）
 uv run uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --workers 1
 ```
 
-Linux / macOS 也可执行：
+Linux / macOS 也可执行（默认绑定 `127.0.0.1`，可用 `BIND_HOST=0.0.0.0 ./scripts/dev.sh` 显式开放局域网）：
 
 ```bash
 chmod +x scripts/dev.sh
@@ -101,12 +107,21 @@ docker compose logs -f platform
 docker compose down
 ```
 
+### 运行配置环境变量
+
+| 环境变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `DATABASE_PATH` | `data/minicompute.db` | SQLite 文件路径；建议每个实例使用独立本地盘路径 |
+| `AUTO_EXECUTOR` | `true` | 设为 `false` 时关闭全部模拟完成 Timer（含启动恢复超时自动完成），但任务仍正常调度，需手动完成释放资源 |
+| `STATIC_DIR` | `frontend/dist` | FastAPI 托管的前端构建目录 |
+| `CORS_ORIGINS` | `localhost:5173`、`127.0.0.1:5173` | 逗号分隔的允许跨域 Origin 列表 |
+
 ---
 
 ## 3. 推荐演示流程（2 分钟）
 
 1. 点击底部「生成 4 个演示任务（4/2/3/1 卡）」，或在终端执行 `python scripts/seed_demo.py`。
-2. 观察前两个任务分别占满 `node-a`（4 卡）和 `node-b`（2 卡），后两个任务进入 `QUEUED`。
+2. 在初始空闲集群下，前两个任务分别占满 `node-a`（4 卡）和 `node-b`（2 卡），后两个任务进入 `QUEUED`（若集群已有占用则按实时空闲调度）。
 3. 对第一个运行中任务点击「完成」：
    - 释放它的卡位并在同一事务内触发下一轮调度；
    - 若释放资源仍不够队首的 3 卡任务，1 卡小任务会在默认 Best-Fit 回填策略下先补位；
@@ -183,7 +198,7 @@ SQLite (WAL + BEGIN IMMEDIATE)
 
 ## 7. 测试与代码质量
 
-Windows 一键检查（Ruff lint + 格式检查 + pytest 覆盖率门槛 90% + 前端 TypeScript/Vite 构建）：
+Windows 一键检查（Ruff lint + 格式检查 + pytest 覆盖率门槛 90% + 前端 Vitest 单测 + TypeScript/Vite 构建）：
 
 ```powershell
 .\scripts\test.ps1
@@ -195,10 +210,10 @@ Windows 一键检查（Ruff lint + 格式检查 + pytest 覆盖率门槛 90% + �
 uv run ruff check backend tests
 uv run ruff format --check backend tests
 uv run pytest --cov=backend.app --cov-report=term-missing
-cd frontend && npm run build
+cd frontend && npm run test && npm run build
 ```
 
-本机最终验证结果与 Docker/K8s 未实跑边界记录于 [docs/testing.md](docs/testing.md)。当前机器未安装 Docker 和 kubectl，因此容器镜像构建及 `kubectl apply` 需在具备对应工具的环境执行；K8s YAML 结构、单副本约束和资源请求已通过自动化测试解析验证。
+最近一次完整验证为 **pytest 28 项全过（覆盖率 96.51%）+ Vitest 6 项单测全过 + 前端构建通过**。本机最终验证结果与 Docker/K8s 未实跑边界记录于 [docs/testing.md](docs/testing.md)。当前机器未安装 Docker 和 kubectl，因此容器镜像构建及 `kubectl apply` 需在具备对应工具的环境执行；K8s YAML 结构、单副本约束和资源请求已通过自动化测试解析验证。二次代码审查中的缺陷修复、压测证据与生产演进路线见 [docs/code-review.md](docs/code-review.md)。
 
 ---
 
@@ -211,3 +226,4 @@ cd frontend && npm run build
 - [测试矩阵与验证边界](docs/testing.md)
 - [项目答辩讲稿与高频追问](docs/interview-guide.md)
 - [AI 辅助开发记录](docs/ai-usage.md)
+- [二次代码审查与优化路线](docs/code-review.md)

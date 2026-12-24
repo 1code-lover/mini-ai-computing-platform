@@ -10,8 +10,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Ruff format check failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Backend tests failed' }
 
 Push-Location frontend
-npm run build
+npm run test
+$testCode = $LASTEXITCODE
+if ($testCode -eq 0) { npm run build }
 $buildCode = $LASTEXITCODE
 Pop-Location
+if ($testCode -ne 0) { throw 'Frontend unit tests failed' }
 if ($buildCode -ne 0) { throw 'Frontend build failed' }
 Write-Output 'ALL CHECKS PASSED'
