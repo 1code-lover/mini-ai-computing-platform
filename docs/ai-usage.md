@@ -56,12 +56,12 @@
 
 ## 3. 验证证据
 
-- 后端自动化：pytest 28 项（包含多 Service 实例、多线程并发竞争、并发冷启动建库、真实 Timer、崩溃恢复、关闭后回调、800 步随机不变量、API 和 K8s/Compose 清单解析），覆盖率 96.51%。
+- 后端自动化：pytest 29 项（包含多 Service 实例、多线程并发竞争、并发冷启动建库、真实 Timer、崩溃恢复、关闭后回调、800 步随机不变量、API、K8s/Compose 清单解析和运行时验收脚本守护），覆盖率 96.51%。
 - 前端自动化与静态检查：Vitest 6 项纯逻辑单测、TypeScript strict 检查与 Vite 生产构建；后端 Ruff lint 与 format check。
 - 浏览器实测：通过浏览器自动化真实点击提交、完成、抽屉查看，并用独立 HTTP 请求核对数据库对应 API 返回，截图落入 `docs/screenshots/`。
 
 ## 4. 交付者仍需负责的判断
 
 - 明确 MockExecutor 不等于真实 GPU 训练，面试时不夸大为已经接入真实算力集群。
-- 明确当前机器未安装 Docker 与 kubectl，不声称已实际构建镜像或应用到 K8s 集群。
+- 明确当前 Windows 交付机未安装 Docker 与 kubectl；虽已在临时 Linux 环境用官方 Docker 29.10.2 / Compose v5.8.1 实测 `docker compose config` 解析通过，但嵌套云沙箱禁挂子容器 `/proc`、另一台测试 ECS 因既有 OOM 风暴将构建杀成 137，完整镜像构建与 K8s Pod 实跑未成功完成，绝不声称已在 K8s 集群部署成功；后续可在正常 Linux Docker 机器上用 `scripts/verify_docker_k8s.sh` 一键复现。
 - 理解并能口述事务边界、回填饥饿权衡、幂等与乐观锁区别、以及多副本扩展时为什么需要换 PostgreSQL / 外部 Job 控制器。

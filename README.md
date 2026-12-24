@@ -107,6 +107,14 @@ docker compose logs -f platform
 docker compose down
 ```
 
+在**正常（非嵌套沙箱、内存充足）的 Linux 机器**上，也可以执行一键运行时验收脚本，自动验证镜像构建、非 root/只读根文件系统、命名卷持久化、容器重建后的任务恢复，以及 kind 集群 Deployment/PVC/Pod 重建后的数据持久化（默认测试完自动清理隔离资源）：
+
+```bash
+chmod +x scripts/verify_docker_k8s.sh
+./scripts/verify_docker_k8s.sh --skip-kind   # 仅 Docker Compose
+./scripts/verify_docker_k8s.sh               # Compose + kind（建议可用内存 ≥ 2 GiB）
+```
+
 ### 运行配置环境变量
 
 | 环境变量 | 默认值 | 作用 |
@@ -213,7 +221,7 @@ uv run pytest --cov=backend.app --cov-report=term-missing
 cd frontend && npm run test && npm run build
 ```
 
-最近一次完整验证为 **pytest 28 项全过（覆盖率 96.51%）+ Vitest 6 项单测全过 + 前端构建通过**。本机最终验证结果与 Docker/K8s 未实跑边界记录于 [docs/testing.md](docs/testing.md)。当前机器未安装 Docker 和 kubectl，因此容器镜像构建及 `kubectl apply` 需在具备对应工具的环境执行；K8s YAML 结构、单副本约束和资源请求已通过自动化测试解析验证。二次代码审查中的缺陷修复、压测证据与生产演进路线见 [docs/code-review.md](docs/code-review.md)。
+最近一次完整验证为 **pytest 29 项全过（覆盖率 96.51%）+ Vitest 6 项单测全过 + 前端构建通过**。当前 Windows 交付机未安装 Docker 和 kubectl，但已在临时 Linux 环境用官方 Docker 29.10.2 / Compose v5.8.1 实测 `docker compose config` 解析通过。完整容器镜像构建与 K8s Pod 实跑因两处测试环境的底层限制（平台嵌套沙箱禁止子容器挂载 `/proc`、另一台测试 ECS 处于既有全局 OOM 风暴导致构建进程被内核 SIGKILL 为 137）**未完成，不作实跑成功声明**；K8s YAML 结构、单副本约束和资源请求已通过自动化测试解析验证，并提供 `scripts/verify_docker_k8s.sh` 供正常 Linux Docker 机器一键复现。详见 [docs/testing.md](docs/testing.md) 与 [docs/code-review.md](docs/code-review.md)。
 
 ---
 

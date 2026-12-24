@@ -116,3 +116,14 @@ kubectl create namespace gpu-workloads --dry-run=client -o yaml | kubectl apply 
 kubectl apply -f deploy/k8s/example-gpu-job.yaml
 kubectl -n gpu-workloads logs -f job/mini-compute-example-gpu
 ```
+
+### 一键自动化运行时验收（推荐）
+
+`scripts/verify_docker_k8s.sh` 封装了隔离 Compose 构建与部署、只读根文件系统/UID/持久化断言、容器重建恢复，以及独立 kind 集群创建、`kind load`、Kustomize 部署、PVC 挂载、删除 Pod 后数据恢复与自动清理：
+
+```bash
+./scripts/verify_docker_k8s.sh --skip-kind   # 只验 Compose
+./scripts/verify_docker_k8s.sh               # Compose + kind
+```
+
+若机器无法直连 Docker Hub，可先通过可达镜像代理拉取 `kindest/node` 并打成本地 tag，再用 `KIND_NODE_IMAGE=...` 传给脚本。平台 Deployment 本身不请求 GPU；`example-gpu-job.yaml` 仍需真实 NVIDIA GPU 节点和设备插件才能从 Pending 进入运行。

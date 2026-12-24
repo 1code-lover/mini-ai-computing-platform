@@ -18,7 +18,7 @@
   - 修复后：回归测试每次执行 5 轮 × 24 线程并发初始化新库，额外连续重复 5 次测试共累计 **720 次并发冷启动初始化**全部成功，且 `schema_meta` 始终只有 1 行、`synchronous=FULL`。
 - **最终全量门禁**：
   - Ruff lint + format check 通过；
-  - `pytest`：**28 passed**，`backend.app` 总覆盖率 **96.51%**（门槛 90%）；
+  - `pytest`：**28 passed**（补充运行时验收脚本守护测试后最新为 **29 passed**），`backend.app` 总覆盖率 **96.51%**（门槛 90%）；
   - `vitest run`：**6 passed**（前端纯逻辑单测）；
   - `tsc --noEmit && vite build`：通过。
 
@@ -158,3 +158,21 @@
 1. `docker compose up --build -d` 后跑完整 HTTP 冒烟与 `docker compose kill` 后重启恢复验证（确认挂载卷里的 RUNNING 恢复行为）；
 2. 在 kind 上部署平台 Deployment，同时部署示例 GPU Job（若无 GPU 节点则只验证调度 pending 与状态同步链路）；
 3. 使用 `pytest` 接入 Testcontainers PostgreSQL 跑同一组调度不变量测试，作为从 SQLite 迁移到 PostgreSQL 时的回归基线。
+
+---
+
+## 6. 容器 / K8s 运行时验证补充记录（不夸大实跑边界）
+
+二次审查后，我们尝试补齐 Docker 与 Kubernetes 实机验收，并把结果和未通过原因完整记录于 [testing.md 第 5 节](testing.md)：
+
+- **已通过的真实工具验证**：在临时 Linux 环境安装官方 Docker Engine `29.10.2` 与 Compose `v5.8.1`，执行 `docker compose config` **exit 0**，确认只读根文件系统、tmpfs、`no-new-privileges`、健康检查和卷配置被官方 Compose 正确解析。
+- **两类临时测试环境均未能跑起项目容器/K8s Pod**：
+  - 平台云主机本身是嵌套容器沙箱，官方 `hello-world` 拉取成功却在 OCI init 挂载 `/proc` 时报 `operation not permitted`（内核安全策略禁挂子容器 procfs）；
+  - 另一台测试 KVM ECS 在测试前已存在约 3.3 GB 内核 Slab（其中不可回收约 2.65 GB）与高频 systemd 崩溃重启循环，全局 OOM 将我们的 `docker build` 客户端以信号 9 杀成退出码 `137`，最小容器 30 秒未能启动。保护宿主优先，立即终止并清理了本次创建的全部镜像、构建层和临时文件。
+- **因此本项目仍明确声明“容器完整构建与 K8s Pod 未实跑成功”**，但交付了可一键复现的 `scripts/verify_docker_k8s.sh`：
+  - 覆盖 Compose 构建与部署、UID `10001` 非 root、只读根文件系统、tmpfs/卷可写性、调度/回填/幂等/422/取消 HTTP 断言、容器强制重建后的持久化与 `RUNNING` Timer 恢复；
+  - 覆盖独立临时 kubeconfig 下的 kind 集群创建、`kind load`、Kustomize Deployment 滚动检查、PVC `Bound`、Pod 非 root UID、删除 Pod 后 PVC 数据持久化，并在默认退出时自动清理隔离资源；可用内存低于 900 MiB 时默认拒绝启动 kind 保护宿主。
+- **该脚本自身已做的验证**：
+  - `bash -n` 语法检查通过，官方 `ShellCheck v0.10.0` 默认级别检查 **exit 0（0 警告）**；
+  - 抽取脚本内嵌的 HTTP 验收 Python 逻辑，在本机真实 uvicorn 服务上执行 `seed-compose` 与 `verify-compose` 全部通过；
+  - 新增 `tests/test_manifests.py` 守护脚本 LF 换行、Bash 严格模式、隔离 kubeconfig 与回环端口配置，全量门禁更新为 **pytest 29 passed / 覆盖率 96.51%**。

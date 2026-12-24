@@ -43,3 +43,16 @@ def test_example_gpu_job_requests_extended_resource_on_workload_not_platform():
 
     assert worker["resources"]["limits"]["nvidia.com/gpu"] == 1
     assert "nvidia.com/gpu" not in platform_container["resources"].get("limits", {})
+
+
+def test_runtime_verify_script_is_bash_safe_and_lf_only():
+    raw = (ROOT / "scripts" / "verify_docker_k8s.sh").read_bytes()
+
+    assert not raw.startswith(b"\xef\xbb\xbf")
+    assert b"\r\n" not in raw
+    assert raw.startswith(b"#!/usr/bin/env bash\n")
+    text = raw.decode("utf-8")
+    assert "set -euo pipefail" in text
+    assert 'export KUBECONFIG="${TMP_DIR}/kubeconfig"' in text
+    assert "127.0.0.1:${VERIFY_PORT}:8000" in text
+    assert "Expected non-root UID 10001" in text
