@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mini-compute-config
+  namespace: mini-compute
+data:
+  DATABASE_PATH: /data/minicompute.db
+  STATIC_DIR: /app/frontend/dist
+  AUTO_EXECUTOR: "true"

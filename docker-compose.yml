@@ -1,0 +1,25 @@
+services:
+  platform:
+    build: .
+    image: mini-ai-computing-platform:1.0.0
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_PATH: /data/minicompute.db
+      AUTO_EXECUTOR: "true"
+    volumes:
+      - platform-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)
+      interval: 15s
+      timeout: 4s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  platform-data:

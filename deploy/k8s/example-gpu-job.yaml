@@ -1,0 +1,34 @@
+# Reference workload for a REAL cluster with NVIDIA device plugin + GPU label.
+# Not applied by kustomization.yaml. Platform container itself does NOT request GPUs.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mini-compute-example-gpu
+  namespace: gpu-workloads
+  labels:
+    app.kubernetes.io/managed-by: mini-compute
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: mini-compute
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        accelerator: nvidia
+      containers:
+        - name: worker
+          image: nvcr.io/nvidia/cuda:12.4.1-base-ubuntu22.04
+          command: ["/bin/sh", "-c"]
+          args: ["nvidia-smi && sleep 30"]
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+              nvidia.com/gpu: 1
+            limits:
+              cpu: "4"
+              memory: 8Gi
+              nvidia.com/gpu: 1
