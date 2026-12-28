@@ -229,6 +229,7 @@ cd frontend && npm run test && npm run build
 
 ## 8. 文档索引
 
+- [项目全景介绍（功能、技术栈、架构亮点与实现思路）](docs/project-overview.md)
 - [系统设计与一致性模型](docs/design.md)
 - [调度算法、示例与复杂度](docs/scheduling.md)
 - [REST API 说明](docs/api.md)
