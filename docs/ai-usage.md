@@ -63,5 +63,6 @@
 ## 4. 交付者仍需负责的判断
 
 - 明确 MockExecutor 不等于真实 GPU 训练，面试时不夸大为已经接入真实算力集群。
-- 明确当前 Windows 交付机未安装 Docker 与 kubectl；虽已在临时 Linux 环境用官方 Docker 29.10.2 / Compose v5.8.1 实测 `docker compose config` 解析通过，但嵌套云沙箱禁挂子容器 `/proc`、另一台测试 ECS 因既有 OOM 风暴将构建杀成 137，完整镜像构建与 K8s Pod 实跑未成功完成，绝不声称已在 K8s 集群部署成功；后续可在正常 Linux Docker 机器上用 `scripts/verify_docker_k8s.sh` 一键复现。
+- 区分“清单解析通过”与“运行时真实部署成功”：早期受嵌套沙箱禁挂 `/proc` 与测试宿主既有 OOM 影响未能实跑时，文档明确写未实跑成功；待宿主重启恢复内存后，用 `scripts/verify_docker_k8s.sh` 真实跑通 Compose 构建/重建恢复与 kind Deployment/PVC/Pod 重建持久化（退出码 0），才同步更新 README 与测试文档口径，且仍强调 `MockExecutor` 不等于真实 GPU 训练。
 - 理解并能口述事务边界、回填饥饿权衡、幂等与乐观锁区别、以及多副本扩展时为什么需要换 PostgreSQL / 外部 Job 控制器。
+- 实机网络排障中的判断复核：AI 在下载工具超时后曾直接把残缺文件写到 `/usr/local/bin` 目标路径，复核后清理并改为“下载到临时路径 + 官方 SHA256 校验 + install 原子落盘”，并把这一原则反向固化进 `scripts/verify_docker_k8s.sh` 的 `INSTALL_TOOLS` 分支。

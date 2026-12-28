@@ -120,8 +120,11 @@ cleanup() {
     fi
   else
     echo "[keep] Resources kept. Compose project: ${PROJECT}; kind cluster: ${KIND_CLUSTER}"
+    echo "[keep] Compose file kept at ${COMPOSE_FILE}; kubeconfig kept at ${KUBECONFIG}; state kept at ${STATE_FILE}"
   fi
-  rm -rf "${TMP_DIR}"
+  if [[ "${KEEP_RESOURCES}" != "1" ]]; then
+    rm -rf "${TMP_DIR}"
+  fi
 }
 trap cleanup EXIT
 
@@ -352,19 +355,31 @@ ensure_kind_tools() {
     echo "kind and kubectl are required for the kind stage. Preinstall them or rerun with INSTALL_TOOLS=1." >&2
     exit 1
   fi
-  local bin_dir="${XDG_CACHE_HOME:-$HOME/.cache}/mini-verify/bin" arch
+  if ! command -v sha256sum >/dev/null 2>&1; then
+    echo "sha256sum is required to verify downloaded kind/kubectl binaries." >&2
+    exit 1
+  fi
+  local bin_dir="${XDG_CACHE_HOME:-$HOME/.cache}/mini-verify/bin" arch tmp_dl
   arch="$(uname -m)"
   [[ "${arch}" == "x86_64" ]] && arch=amd64
   [[ "${arch}" == "aarch64" ]] && arch=arm64
   mkdir -p "${bin_dir}"
+  tmp_dl="$(mktemp -d)"
   if ! command -v kind >/dev/null 2>&1; then
-    curl -fL --retry 3 -o "${bin_dir}/kind" "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-${arch}"
-    chmod +x "${bin_dir}/kind"
+    echo "[tools] Downloading kind ${KIND_VERSION} to temporary path with SHA256 verification"
+    curl -fL --retry 3 --max-time 600 -o "${tmp_dl}/kind" "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-${arch}"
+    curl -fL --retry 3 --max-time 60 -o "${tmp_dl}/kind.sha256sum" "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-${arch}.sha256sum"
+    echo "$(awk '{print $1}' "${tmp_dl}/kind.sha256sum")  ${tmp_dl}/kind" | sha256sum -c -
+    install -m 0755 "${tmp_dl}/kind" "${bin_dir}/kind"
   fi
   if ! command -v kubectl >/dev/null 2>&1; then
-    curl -fL --retry 3 -o "${bin_dir}/kubectl" "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${arch}/kubectl"
-    chmod +x "${bin_dir}/kubectl"
+    echo "[tools] Downloading kubectl ${KUBECTL_VERSION} to temporary path with SHA256 verification"
+    curl -fL --retry 3 --max-time 600 -o "${tmp_dl}/kubectl" "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${arch}/kubectl"
+    curl -fL --retry 3 --max-time 60 -o "${tmp_dl}/kubectl.sha256" "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${arch}/kubectl.sha256"
+    echo "$(cat "${tmp_dl}/kubectl.sha256")  ${tmp_dl}/kubectl" | sha256sum -c -
+    install -m 0755 "${tmp_dl}/kubectl" "${bin_dir}/kubectl"
   fi
+  rm -rf "${tmp_dl}"
   export PATH="${bin_dir}:${PATH}"
   kind version
   kubectl version --client=true

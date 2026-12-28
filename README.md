@@ -74,8 +74,8 @@ npm ci
 npm run build
 cd ..
 
-# 3. 启动单 worker 服务（模拟计时器模式刻意保持单活动实例；本机纯自用可将 0.0.0.0 改为 127.0.0.1）
-uv run uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --workers 1
+# 3. 启动单 worker 服务（默认只绑本机回环 127.0.0.1；需开放局域网时显式改 --host 0.0.0.0，注意平台本身无登录鉴权）
+uv run uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 Linux / macOS 也可执行（默认绑定 `127.0.0.1`，可用 `BIND_HOST=0.0.0.0 ./scripts/dev.sh` 显式开放局域网）：
@@ -102,12 +102,14 @@ npm run dev
 
 ```bash
 docker compose up --build -d
-# 访问 http://localhost:8000；数据持久化到命名卷 platform-data
+# 默认只绑 127.0.0.1:8000，访问 http://localhost:8000；数据持久化到命名卷 platform-data
+# 自定义回环端口：PORT=18080 docker compose up --build -d
+# 确需局域网访问（平台无登录鉴权，请在可信内网）：BIND_ADDRESS=0.0.0.0 docker compose up -d
 docker compose logs -f platform
 docker compose down
 ```
 
-在**正常（非嵌套沙箱、内存充足）的 Linux 机器**上，也可以执行一键运行时验收脚本，自动验证镜像构建、非 root/只读根文件系统、命名卷持久化、容器重建后的任务恢复，以及 kind 集群 Deployment/PVC/Pod 重建后的数据持久化（默认测试完自动清理隔离资源）：
+在**正常（非嵌套沙箱、内存充足）的 Linux 机器**上，也可以执行一键运行时验收脚本，自动验证镜像构建、非 root/只读根文件系统、命名卷持久化、容器重建后的任务恢复，以及 kind 集群 Deployment/PVC/Pod 重建后的数据持久化（默认测试完自动清理隔离资源，`--keep` 会同时保留 `compose.yml` 所在临时目录并打印路径）：
 
 ```bash
 chmod +x scripts/verify_docker_k8s.sh
@@ -221,7 +223,7 @@ uv run pytest --cov=backend.app --cov-report=term-missing
 cd frontend && npm run test && npm run build
 ```
 
-最近一次完整验证为 **pytest 29 项全过（覆盖率 96.51%）+ Vitest 6 项单测全过 + 前端构建通过**。当前 Windows 交付机未安装 Docker 和 kubectl，但已在临时 Linux 环境用官方 Docker 29.10.2 / Compose v5.8.1 实测 `docker compose config` 解析通过。完整容器镜像构建与 K8s Pod 实跑因两处测试环境的底层限制（平台嵌套沙箱禁止子容器挂载 `/proc`、另一台测试 ECS 处于既有全局 OOM 风暴导致构建进程被内核 SIGKILL 为 137）**未完成，不作实跑成功声明**；K8s YAML 结构、单副本约束和资源请求已通过自动化测试解析验证，并提供 `scripts/verify_docker_k8s.sh` 供正常 Linux Docker 机器一键复现。详见 [docs/testing.md](docs/testing.md) 与 [docs/code-review.md](docs/code-review.md)。
+最近一次完整验证为 **pytest 29 项全过（覆盖率 96.51%）+ Vitest 6 项单测全过 + 前端构建通过**，且 **Docker Compose 与 kind/Kubernetes 运行时全链路已于 2026-12-27 在一台干净的 Linux x86_64 主机上真实跑通（退出码 0，`ALL REQUESTED RUNTIME CHECKS PASSED`）**：环境为 Docker Engine `20.10.17`、Compose `v2.6.0`、kind `v0.20.0`、kubectl `v1.27.3`、官方节点镜像 `kindest/node:v1.27.3`。实测覆盖原始 Dockerfile 多阶段镜像完整构建、非 root `UID=10001`、只读根文件系统/tmpfs/命名卷、调度回填与幂等/422/取消 HTTP 断言、容器强制重建后的 SQLite 与计时器恢复，以及 kind 集群创建、`kind load`、Kustomize 部署滚动完成、PVC `Bound`、Pod 非 root UID、删除 Pod 后 PVC 数据持久化。长期运行的 Compose 服务容器也已实测健康运行并返回 Web 页面与集群接口。临时测试资源由脚本 trap 自动清理，未改动宿主机全局 Docker 配置。边界不变：任务执行仍由 MockExecutor 模拟，不代表真实 NVIDIA GPU/CUDA 训练；平台在 kind 中以 `mini-compute` 命名空间单副本运行，不等于生产级多副本高可用。详见 [docs/testing.md](docs/testing.md) 与 [docs/code-review.md](docs/code-review.md)。
 
 ---
 

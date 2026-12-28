@@ -102,7 +102,7 @@ spec:
 ```bash
 # Docker
 docker build -t mini-ai-computing-platform:1.0.0 .
-docker run --rm -p 8000:8000 -v mini-data:/data mini-ai-computing-platform:1.0.0
+docker run --rm -p 127.0.0.1:8000:8000 -v mini-data:/data mini-ai-computing-platform:1.0.0
 
 # Kubernetes（本机 kind / minikube 需先把镜像 load 进去）
 kind load docker-image mini-ai-computing-platform:1.0.0
@@ -127,3 +127,5 @@ kubectl -n gpu-workloads logs -f job/mini-compute-example-gpu
 ```
 
 若机器无法直连 Docker Hub，可先通过可达镜像代理拉取 `kindest/node` 并打成本地 tag，再用 `KIND_NODE_IMAGE=...` 传给脚本。平台 Deployment 本身不请求 GPU；`example-gpu-job.yaml` 仍需真实 NVIDIA GPU 节点和设备插件才能从 Pending 进入运行。
+
+2026-12-27 已在 Linux x86_64 主机（Docker 20.10.17 / Compose v2.6.0 / kind v0.20.0 / kubectl v1.27.3）完整运行上述验收脚本并通过（退出码 0）：kind 集群控制面 19 秒 Ready，平台 Deployment 滚动成功，PVC `Bound`，Pod 内非 root `UID=10001`，删除 Pod 重建后任务记录从 PVC 中 SQLite 正确恢复。示例 GPU Job 因测试宿主机无 NVIDIA GPU 未执行。

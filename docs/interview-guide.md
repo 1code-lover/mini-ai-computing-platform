@@ -78,6 +78,6 @@ SQLite 里保留了 `RUNNING` 行和 `started_at`，丢失的只是内存 Timer�
 ## 4. 面试红线（避免过度包装）
 
 - 说清楚这是**模拟执行器**，没有启动真实 CUDA 训练，也没有接入真实 `node-a/node-b` K8s 节点。
-- 当前交付机没有运行起容器与 K8s 集群，只说 YAML 与 Compose 已通过静态解析测试、官方 Compose `config` 实测解析通过，并提供了可在正常 Docker Linux 机器一键复现的 `scripts/verify_docker_k8s.sh`；**不要说已在 K8s 集群部署成功或已在真实 GPU 节点运行**。
+- 可以如实说：在干净的 Linux x86_64 Docker 主机上用 `scripts/verify_docker_k8s.sh` **真实跑通过 Docker Compose 完整构建/非 root 只读根/容器重建持久化，以及 kind 集群 Deployment 滚动/PVC Bound/删除 Pod 后 PVC 数据恢复**（退出码 0）；但**不要说已在真实 GPU 节点上跑过 CUDA 训练或 NVIDIA GPU Job**（平台 Pod 在 kind 运行，业务任务是 MockExecutor，示例 GPU Job 未在真 GPU 节点执行）。
 - 说“保证单实例/共享 SQLite 写事务下不超分”，不要说“天然支持无限多副本高可用”。
 - 讲清楚 `node_name` 在终态后是历史落点，`gpu_indices` 才是当前占用，避免现场被问住。

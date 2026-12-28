@@ -28,7 +28,7 @@ def test_compose_and_dockerfile_are_consistent():
     service = compose["services"]["platform"]
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
-    assert service["ports"] == ["8000:8000"]
+    assert service["ports"] == ["${BIND_ADDRESS:-127.0.0.1}:${PORT:-8000}:8000"]
     assert "platform-data:/data" in service["volumes"]
     assert service["read_only"] is True
     assert "no-new-privileges:true" in service["security_opt"]
@@ -56,3 +56,5 @@ def test_runtime_verify_script_is_bash_safe_and_lf_only():
     assert 'export KUBECONFIG="${TMP_DIR}/kubeconfig"' in text
     assert "127.0.0.1:${VERIFY_PORT}:8000" in text
     assert "Expected non-root UID 10001" in text
+    assert "sha256sum -c -" in text
+    assert 'if [[ "${KEEP_RESOURCES}" != "1" ]]; then' in text
