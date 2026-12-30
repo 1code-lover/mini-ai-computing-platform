@@ -36,12 +36,11 @@
 - Node.js 18+（本机验证 Node.js 22）
 - 推荐安装 [uv](https://docs.astral.sh/uv/)；也可使用标准 `python -m venv` + `pip`
 
-### 方式 A：Windows 一键启动（推荐本机）
+### 方式 A：Windows 一键启动（本地推荐）
 
-项目已内置 `scripts/dev.ps1`，会自动准备 `.venv`、依赖并重新构建前端产物，随后启动单进程服务。由于系统未内置登录认证，本地脚本默认只监听回环地址 `127.0.0.1`：
+项目已内置 `scripts/dev.ps1`，会自动准备 `.venv`、依赖并重新构建前端产物，随后启动单进程服务。由于系统未内置登录认证，本地脚本默认只监听回环地址 `127.0.0.1`。在解压后的项目根目录（`mini-ai-computing-platform/`）中执行：
 
 ```powershell
-cd D:\xiangmu\爱诗科技
 .\scripts\dev.ps1
 ```
 

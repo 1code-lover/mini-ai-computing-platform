@@ -8,7 +8,7 @@
 
 | 环节 | AI 参与内容 | 关键控制点 |
 | --- | --- | --- |
-| 架构与数据模型 | 提出 FastAPI + SQLite + React 方案、卡位表设计、事务调度流程 | 先检查工作目录与工具链；发现外层 `D:\xiangmu` 是已有改动的 Git 仓库后，改用嵌套独立仓库，不碰外层文件 |
+| 架构与数据模型 | 提出 FastAPI + SQLite + React 方案、卡位表设计、事务调度流程 | 先检查工作目录与工具链；在独立目录初始化 Git 仓库，不改动工作区其他文件 |
 | 后端实现 | 编写 SQL schema、Repository、Service 状态机、调度器、MockExecutor、REST 路由 | 要求写事务统一走 `BEGIN IMMEDIATE`，卡位有数据库主键，不只用内存计数器 |
 | 前端实现 | 编写 React TypeScript 组件、API client 与 CSS | 要求真实可用而非静态截图：卡位可点击、支持轮询防乱序、版本冲突刷新、状态筛选与事件抽屉 |
 | 测试与调试 | 编写 pytest 用例、运行 Ruff/pytest/npm build | 每个失败都区分“代码缺陷”还是“测试预期误解规则”，不靠删掉断言过关 |
@@ -52,7 +52,7 @@
 - 请求模型默认忽略未知字段，拼错 `auto_complete` 会静默按 `true` 执行；
 - 前端固定 `setInterval` 轮询在响应耗时超过间隔时会重叠并互相丢弃结果；最后一页任务减少后分页偏移可能越界；局域网非安全上下文 `crypto.randomUUID` 不一定可用。
 
-- 处理方式：先为每项写能失败的复现/回归测试再修改实现；共新增 8 个后端回归测试（28 项全过、覆盖率 96.51%）和 6 个 Vitest 前端单测，并做 720 次并发冷启动专项复测。同时把涉及产品范围的 `FAILED` 状态、RBAC、PostgreSQL 多副本、EASY 回填等列入 `docs/code-review.md` 的演进建议，不为炫技擅自改变题目约定。完整审查记录见 [code-review.md](code-review.md)。
+- 处理方式：先为每项写能失败的复现/回归测试再修改实现；共新增 8 个后端回归测试（当时 28 项全过，补充运行时验收脚本守护测试后为 29 项；覆盖率 96.51%）和 6 个 Vitest 前端单测，并做 720 次并发冷启动专项复测。同时把涉及产品范围的 `FAILED` 状态、RBAC、PostgreSQL 多副本、EASY 回填等列入 `docs/code-review.md` 的演进建议，不为炫技擅自改变题目约定。完整审查记录见 [code-review.md](code-review.md)。
 
 ## 3. 验证证据
 
