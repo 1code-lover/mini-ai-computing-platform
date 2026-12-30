@@ -414,4 +414,4 @@ kubectl -n mini-compute port-forward svc/mini-compute 8000:8000
 | 容器与 Compose 编排 | `Dockerfile`、`docker-compose.yml` |
 | K8s Kustomize 与 GPU Job 示例 | `deploy/k8s/kustomization.yaml`、`deploy/k8s/03-deployment.yaml`、`deploy/k8s/example-gpu-job.yaml` |
 | 一键 Docker/K8s 实机验收脚本 | `scripts/verify_docker_k8s.sh` |
-| 深入设计与调度推演 | `docs/design.md`、`docs/scheduling.md`、`docs/api.md`、`docs/testing.md`、`docs/code-review.md` |
+| 深入设计与调度推演 | `docs/design.md`、`docs/scheduling.md`、`docs/api.md`、`docs/testing.md` |

@@ -167,7 +167,7 @@ SQLite (WAL + BEGIN IMMEDIATE)
 ├── tests/                  调度规则、状态机、并发竞态、重启恢复、API、清单测试
 ├── deploy/k8s/             Namespace / ConfigMap / PVC / Deployment / Service / GPU Job 示例
 ├── scripts/                一键启动、全量检查、演示数据脚本
-├── docs/                   设计、调度、API、K8s、测试、答辩与 AI 使用记录
+├── docs/                   项目全景、设计、调度、API、K8s 与测试文档
 ├── Dockerfile              前端构建 + Python slim 非 root 多阶段镜像
 ├── docker-compose.yml      本地单容器编排与数据卷持久化
 └── pyproject.toml          Python 依赖、pytest 和 Ruff 配置（含 uv.lock）
@@ -222,7 +222,7 @@ uv run pytest --cov=backend.app --cov-report=term-missing
 cd frontend && npm run test && npm run build
 ```
 
-最近一次完整验证为 **pytest 29 项全过（覆盖率 96.51%）+ Vitest 6 项单测全过 + 前端构建通过**，且 **Docker Compose 与 kind/Kubernetes 运行时全链路已于 2026-12-27 在一台干净的 Linux x86_64 主机上真实跑通（退出码 0，`ALL REQUESTED RUNTIME CHECKS PASSED`）**：环境为 Docker Engine `20.10.17`、Compose `v2.6.0`、kind `v0.20.0`、kubectl `v1.27.3`、官方节点镜像 `kindest/node:v1.27.3`。实测覆盖原始 Dockerfile 多阶段镜像完整构建、非 root `UID=10001`、只读根文件系统/tmpfs/命名卷、调度回填与幂等/422/取消 HTTP 断言、容器强制重建后的 SQLite 与计时器恢复，以及 kind 集群创建、`kind load`、Kustomize 部署滚动完成、PVC `Bound`、Pod 非 root UID、删除 Pod 后 PVC 数据持久化。长期运行的 Compose 服务容器也已实测健康运行并返回 Web 页面与集群接口。临时测试资源由脚本 trap 自动清理，未改动宿主机全局 Docker 配置。边界不变：任务执行仍由 MockExecutor 模拟，不代表真实 NVIDIA GPU/CUDA 训练；平台在 kind 中以 `mini-compute` 命名空间单副本运行，不等于生产级多副本高可用。详见 [docs/testing.md](docs/testing.md) 与 [docs/code-review.md](docs/code-review.md)。
+最近一次完整验证（2026-12-27）：**pytest 29 项全过（覆盖率 96.51%）+ Vitest 6 项单测全过 + 前端构建通过**；**Docker Compose 与 kind/Kubernetes 全链路在干净的 Linux x86_64 主机上真实跑通**（Docker Engine `20.10.17`、Compose `v2.6.0`、kind `v0.20.0`、kubectl `v1.27.3`，退出码 0），覆盖多阶段镜像构建、非 root/只读根文件系统、容器与 Pod 重建后的数据恢复。边界不变：任务执行由 `MockExecutor` 模拟，不代表真实 GPU 训练；平台以单副本运行，不等于生产级多副本高可用。详见 [docs/testing.md](docs/testing.md)。
 
 ---
 
@@ -234,6 +234,3 @@ cd frontend && npm run test && npm run build
 - [REST API 说明](docs/api.md)
 - [Linux 容器、Kubernetes 与 GPU 接入认知](docs/k8s.md)
 - [测试矩阵与验证边界](docs/testing.md)
-- [项目答辩讲稿与高频追问](docs/interview-guide.md)
-- [AI 辅助开发记录](docs/ai-usage.md)
-- [二次代码审查与优化路线](docs/code-review.md)
