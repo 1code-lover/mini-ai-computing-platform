@@ -23,4 +23,8 @@ frontend/dist/
 .vscode/
 .DS_Store
 Thumbs.db
-MiniCompute-source.zip
+
+# Local delivery artifacts (kept out of the repository)
+MiniCompute-*
+赵建勇-*
+.workbuddy/
